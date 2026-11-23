@@ -1,0 +1,118 @@
+import { finalizeMetrics, isObj, walk } from './node'
+import { looksLikeEsDsl, parseEsDsl } from './parsers/es-dsl'
+import { looksLikeEsProfile, parseEsProfile } from './parsers/es-profile'
+import { parseMysqlJson } from './parsers/mysql-json'
+import { looksLikeExplainTable, parseMysqlTable } from './parsers/mysql-table'
+import { parseMysqlTree, stripCliBox } from './parsers/mysql-tree'
+import { runRules } from './rules'
+import { FORMAT_LABELS, ParseError, type AnalyzeResult, type FormatChoice, type PlanFormat, type PlanNode } from './types'
+
+export const MAX_INPUT_BYTES = 200 * 1024
+
+/** Tolerant JSON parse: also accepts JSON wrapped in a mysql CLI box or with trailing junk. */
+export function parseJsonLoose(input: string): unknown | undefined {
+  const t = input.trim()
+  try {
+    return JSON.parse(t)
+  } catch {
+    /* fall through */
+  }
+  const start = t.indexOf('{')
+  const end = t.lastIndexOf('}')
+  if (start < 0 || end <= start) return undefined
+  const inner = stripCliBox(t.slice(start, end + 1))
+  try {
+    return JSON.parse(inner)
+  } catch {
+    try {
+      return JSON.parse(t.slice(start, end + 1))
+    } catch {
+      return undefined
+    }
+  }
+}
+
+/** Guesses the format of the pasted text. Returns null if nothing matches. */
+export function detectFormat(input: string): PlanFormat | null {
+  const t = input.trim()
+  if (!t) return null
+  if (t.includes('{')) {
+    const doc = parseJsonLoose(t)
+    if (isObj(doc) || Array.isArray(doc)) {
+      const o = (Array.isArray(doc) ? doc[0] : doc) as unknown
+      if (isObj(o)) {
+        if (isObj(o.query_block) || isObj(o.EXPLAIN) || typeof o.operation === 'string') return 'mysql-json'
+        if (looksLikeEsProfile(o)) return 'es-profile'
+        if (looksLikeEsDsl(o)) return 'es-dsl'
+      }
+    }
+  }
+  if (/^\s*(\|\s*)?->\s/m.test(t) || /EXPLAIN:\s*->/.test(t)) return 'mysql-tree'
+  if (looksLikeExplainTable(t)) return 'mysql-table'
+  return null
+}
+
+function parseAs(format: PlanFormat, input: string): { root: PlanNode; analyzed?: boolean } {
+  if (format === 'mysql-tree') return parseMysqlTree(input)
+  if (format === 'mysql-table') return parseMysqlTable(input)
+  const doc = parseJsonLoose(input)
+  if (doc === undefined) throw new ParseError('This does not look like valid JSON.')
+  if (format === 'mysql-json') return parseMysqlJson(doc)
+  if (format === 'es-profile') return parseEsProfile(doc)
+  return parseEsDsl(doc)
+}
+
+const METRIC: Record<PlanFormat, { label: string; unit: string }> = {
+  'mysql-json': { label: 'cost', unit: '' },
+  'mysql-tree': { label: 'cost', unit: '' },
+  'mysql-table': { label: 'est. rows examined', unit: '' },
+  'es-dsl': { label: 'heuristic weight', unit: '' },
+  'es-profile': { label: 'time', unit: 'ms' },
+}
+
+/**
+ * The whole pipeline: detect (unless forced) → parse → metrics / hot path → rules.
+ * Throws ParseError with a human-readable message when the input can't be read.
+ */
+export function analyze(input: string, choice: FormatChoice = 'auto'): AnalyzeResult {
+  if (!input.trim()) throw new ParseError('Paste a query plan first.')
+  if (new TextEncoder().encode(input).length > MAX_INPUT_BYTES) {
+    throw new ParseError(`Input is larger than ${MAX_INPUT_BYTES / 1024} KB.`)
+  }
+  const format = choice === 'auto' ? detectFormat(input) : choice
+  if (!format) {
+    throw new ParseError(
+      'Could not recognise this input. Supported: MySQL EXPLAIN (tabular, FORMAT=JSON, FORMAT=TREE / ANALYZE) and Elasticsearch query DSL or profile output.',
+    )
+  }
+  const { root, analyzed } = parseAs(format, input)
+  finalizeMetrics(root)
+  const warnings = runRules(format, root)
+
+  let nodeCount = 0
+  let hottest: PlanNode | undefined
+  walk(root, (n) => {
+    nodeCount++
+    if (n.selfMetric > 0 && (!hottest || n.selfMetric > hottest.selfMetric)) hottest = n
+  })
+
+  const metric = analyzed ? { label: 'actual time', unit: 'ms' } : METRIC[format]
+  return {
+    format,
+    formatLabel: FORMAT_LABELS[format] + (analyzed && format === 'mysql-tree' ? ' (analyzed)' : ''),
+    metricLabel: metric.label,
+    metricUnit: metric.unit,
+    maxMetric: root.metric,
+    nodeCount,
+    root,
+    warnings,
+    counts: {
+      critical: warnings.filter((w) => w.severity === 'critical').length,
+      warn: warnings.filter((w) => w.severity === 'warn').length,
+      info: warnings.filter((w) => w.severity === 'info').length,
+    },
+    hottestNodeId: hottest?.id,
+  }
+}
+
+export { ParseError }
