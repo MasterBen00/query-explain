@@ -8,6 +8,8 @@ import { runRules } from './rules'
 import { FORMAT_LABELS, ParseError, type AnalyzeResult, type FormatChoice, type PlanFormat, type PlanNode } from './types'
 
 export const MAX_INPUT_BYTES = 200 * 1024
+/** Deeper than any real plan; keeps recursive parsing and the recursive tree view safe. */
+export const MAX_DEPTH = 250
 
 /** Tolerant JSON parse: also accepts JSON wrapped in a mysql CLI box or with trailing junk. */
 export function parseJsonLoose(input: string): unknown | undefined {
@@ -62,6 +64,18 @@ function parseAs(format: PlanFormat, input: string): { root: PlanNode; analyzed?
   return parseEsDsl(doc)
 }
 
+/** Iterative, so it can't overflow the stack on hostile input. */
+function maxDepth(root: PlanNode): number {
+  let max = 0
+  const stack: [PlanNode, number][] = [[root, 1]]
+  while (stack.length) {
+    const [n, d] = stack.pop()!
+    if (d > max) max = d
+    for (const c of n.children) stack.push([c, d + 1])
+  }
+  return max
+}
+
 const METRIC: Record<PlanFormat, { label: string; unit: string }> = {
   'mysql-json': { label: 'cost', unit: '' },
   'mysql-tree': { label: 'cost', unit: '' },
@@ -81,11 +95,22 @@ export function analyze(input: string, choice: FormatChoice = 'auto'): AnalyzeRe
   }
   const format = choice === 'auto' ? detectFormat(input) : choice
   if (!format) {
+    if (/^[[{]/.test(input.trim()) && parseJsonLoose(input) === undefined) {
+      throw new ParseError('This looks like JSON but does not parse. Is the paste truncated or missing a closing bracket?')
+    }
     throw new ParseError(
       'Could not recognise this input. Supported: MySQL EXPLAIN (tabular, FORMAT=JSON, FORMAT=TREE / ANALYZE) and Elasticsearch query DSL or profile output.',
     )
   }
-  const { root, analyzed } = parseAs(format, input)
+  let parsed: { root: PlanNode; analyzed?: boolean }
+  try {
+    parsed = parseAs(format, input)
+  } catch (e) {
+    if (e instanceof RangeError) throw new ParseError('This plan is nested too deeply to display.')
+    throw e
+  }
+  const { root, analyzed } = parsed
+  if (maxDepth(root) > MAX_DEPTH) throw new ParseError(`This plan is nested more than ${MAX_DEPTH} levels deep, which is too deep to display.`)
   finalizeMetrics(root)
   const warnings = runRules(format, root)
 

@@ -267,7 +267,9 @@ function esDslRules(ctx: Ctx) {
       const aggSize = Number(n.details.size ?? 10)
       if (type === 'terms' || type === 'significant_terms' || type === 'multi_terms') {
         const parentIsBucket = parent?.kind === 'es-agg' && /terms|histogram/.test(String(parent.details.type ?? ''))
-        if (aggSize >= LIMITS.esTermsSizeWarn || (n.field && HIGH_CARDINALITY_FIELD.test(n.field))) {
+        // "user_id.keyword" is the keyword sub-field of user_id: judge it by the base name.
+        const baseField = n.field?.replace(/\.(keyword|raw)$/i, '')
+        if (aggSize >= LIMITS.esTermsSizeWarn || (baseField && HIGH_CARDINALITY_FIELD.test(baseField))) {
           add(ctx, n, {
             rule: 'es-high-cardinality-terms',
             severity: aggSize >= LIMITS.esTermsSizeCritical ? 'critical' : 'warn',
@@ -318,7 +320,8 @@ function esProfileRules(ctx: Ctx) {
 
       if (n.kind === 'es-agg') {
         const debug = (n.details.debug ?? {}) as Record<string, unknown>
-        const buckets = Number(debug.total_buckets ?? debug.built_buckets ?? debug.segments_with_multi_valued_ords ?? 0)
+        // (segments_with_multi_valued_ords is a segment count, not a bucket count.)
+        const buckets = Number(debug.total_buckets ?? debug.built_buckets ?? 0)
         if (buckets >= LIMITS.esBucketsWarn) {
           add(ctx, n, {
             rule: 'es-high-cardinality-terms',

@@ -255,3 +255,30 @@ describe('detection and errors', () => {
     expect(() => analyze('x'.repeat(201 * 1024))).toThrow(/200 KB/)
   })
 })
+
+describe('hostile and real-world pastes', () => {
+  it('does not crash on circular <derivedN> references in a tabular EXPLAIN', () => {
+    const t = '| id | select_type | table | type | rows |\n| 1 | PRIMARY | <derived2> | ALL | 10 |\n| 2 | DERIVED | <derived1> | ALL | 10 |'
+    const r = analyze(t)
+    expect(r.format).toBe('mysql-table')
+    expect(r.nodeCount).toBe(4)
+  })
+  it('turns absurdly deep nesting into a readable ParseError instead of a stack overflow', () => {
+    const n = 5000
+    const deep = '{"operation":"Filter: x","inputs":['.repeat(n) + '{"operation":"Table scan on t"}' + ']}'.repeat(n)
+    expect(() => analyze(deep)).toThrow(/nested too deeply|levels deep/)
+    const medium = '{"operation":"Filter: x","inputs":['.repeat(300) + '{"operation":"Table scan on t"}' + ']}'.repeat(300)
+    expect(() => analyze(medium)).toThrow(/levels deep/)
+  })
+  it('says when JSON looks truncated', () => {
+    expect(() => analyze('{"query_block": {"select_id": 1, "table": {"table_name": "t"')).toThrow(/truncated/)
+  })
+  it('flags terms aggs on the .keyword sub-field of an id-like field', () => {
+    expect(rules('{"size":0,"aggs":{"u":{"terms":{"field":"user_id.keyword"}}}}')).toContain('es-high-cardinality-terms')
+    expect(rules('{"size":0,"aggs":{"s":{"terms":{"field":"status.keyword"}}}}')).not.toContain('es-high-cardinality-terms')
+  })
+  it('does not treat segments_with_multi_valued_ords as a bucket count', () => {
+    const p = { took: 1, profile: { shards: [{ id: 's', searches: [], aggregations: [{ type: 'GlobalOrdinalsStringTermsAggregator', description: 'by_user', time_in_nanos: 10, debug: { segments_with_multi_valued_ords: 20000 } }] }] } }
+    expect(rules(JSON.stringify(p))).not.toContain('es-high-cardinality-terms')
+  })
+})

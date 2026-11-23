@@ -123,7 +123,8 @@ export function parseMysqlTable(input: string): { root: PlanNode } {
       if (!m) continue
       for (const ref of m[2].split(',')) {
         const target = selects.get(ref)
-        if (target && ref !== id && !attached.has(ref)) {
+        // Skip self-references and anything that would close a cycle (malformed pastes).
+        if (target && ref !== id && !attached.has(ref) && !contains(target.node, selects.get(id)!.node)) {
           t.children.push(target.node)
           attached.add(ref)
         }
@@ -132,10 +133,16 @@ export function parseMysqlTable(input: string): { root: PlanNode } {
   }
 
   const top = order.filter((id) => !attached.has(id))
+  if (!top.length) top.push(order[0])
   const first = selects.get(top[0])!.node
   // Remaining selects (subqueries in WHERE / SELECT list) hang off the first one.
   for (const id of top.slice(1)) first.children.push(selects.get(id)!.node)
   return { root: first }
+}
+
+function contains(root: PlanNode, target: PlanNode): boolean {
+  if (root === target) return true
+  return root.children.some((c) => contains(c, target))
 }
 
 function rowToNode(row: ExplainRow, id: string): PlanNode {
