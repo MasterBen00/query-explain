@@ -14,9 +14,7 @@
   },
 
   // Shared plans (the pasted input only, 30-day TTL, max 200 KB each).
-  // Run `npx wrangler kv namespace create SHARES` and paste the id here.
-  // Local dev (`npm run dev`) uses a simulated namespace, so the placeholder works there.
-  "kv_namespaces": [{ "binding": "SHARES", "id": "REPLACE_WITH_KV_NAMESPACE_ID" }],
+  "kv_namespaces": [{ "binding": "SHARES", "id": "8b8d490a88cc47b29fe82fc8b97dee91" }],
 
   // Basic abuse protection: at most 10 share links per minute per IP.
   // namespace_id is any integer that is unique within your account.
