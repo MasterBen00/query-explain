@@ -4,6 +4,8 @@
 
 Everything (Vue SPA + JSON API) ships as **one Cloudflare Worker**.
 
+Open **Compare plans** to align equivalent operations in two plans and see added, resolved, and changed warnings. Estimated cost and measured time have separate deltas for matching formats. Both inputs stay in the browser.
+
 ## Supported inputs (auto-detected, manual override in the UI)
 
 | Format | What you paste |

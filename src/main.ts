@@ -7,6 +7,7 @@ const router = createRouter({
   history: createWebHistory(),
   routes: [
     { path: '/', name: 'analyze', component: () => import('./pages/AnalyzePage.vue') },
+    { path: '/compare', name: 'compare', component: () => import('./pages/ComparePage.vue') },
     { path: '/s/:id', name: 'shared', component: () => import('./pages/AnalyzePage.vue'), props: true },
     { path: '/:pathMatch(.*)*', name: 'not-found', component: () => import('./pages/NotFoundPage.vue') },
   ],

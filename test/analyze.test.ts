@@ -150,6 +150,12 @@ describe('MySQL EXPLAIN ANALYZE / TREE', () => {
 })
 
 describe('MySQL tabular EXPLAIN', () => {
+  it('does not treat repeated tab-delimited column headings as plan rows', () => {
+    const header = 'id\tselect_type\ttable\ttype\trows\tExtra'
+    const text = [header, '1\tSIMPLE\tusers\tref\t10\t', header.toUpperCase(), '1\tSIMPLE\torders\tref\t20\t'].join('\r\n')
+    expect(readExplainRows(text).map((row) => [row.table, row.extra])).toEqual([['users', null], ['orders', null]])
+    expect(analyze(text).root.children[0].children.map((node) => node.table)).toEqual(['users', 'orders'])
+  })
   it('reads grid, tab-separated and \\G output', () => {
     expect(readExplainRows(SAMPLES[1].input)).toHaveLength(3)
     const tsv = 'id\tselect_type\ttable\ttype\tpossible_keys\tkey\trows\tExtra\n1\tSIMPLE\tt\tALL\tNULL\tNULL\t90000\tUsing where'

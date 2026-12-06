@@ -31,29 +31,24 @@ export function readExplainRows(input: string): ExplainRow[] {
 
   // Grid output: | id | select_type | ...
   const pipeLines = lines.filter((l) => /^\s*\|/.test(l))
-  let header: string[] | null = null
-  const rows: ExplainRow[] = []
   if (pipeLines.length) {
-    for (const l of pipeLines) {
-      const cells = l.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map((c) => c.trim())
-      if (!header) {
-        if (cells.some((c) => c.toLowerCase() === 'select_type')) header = cells.map((c) => c.toLowerCase())
-        continue
-      }
-      if (cells.every((c, i) => c.toLowerCase() === header![i])) continue // repeated header
-      rows.push(Object.fromEntries(header.map((h, i) => [h, cleanCell(cells[i] ?? '')])))
-    }
-    return rows
+    return readColumnRows(pipeLines.map((l) => l.trim().replace(/^\|/, '').replace(/\|$/, '').split('|')))
   }
 
   // Tab-separated (mysql -B / copied from a GUI grid).
-  const tabbed = lines.filter((l) => l.includes('\t'))
-  for (const l of tabbed) {
-    const cells = l.split('\t').map((c) => c.trim())
+  return readColumnRows(lines.filter((l) => l.includes('\t')).map((l) => l.split('\t')))
+}
+
+function readColumnRows(records: string[][]): ExplainRow[] {
+  let header: string[] | null = null
+  const rows: ExplainRow[] = []
+  for (const cells of records) {
     if (!header) {
-      if (cells.some((c) => c.toLowerCase() === 'select_type')) header = cells.map((c) => c.toLowerCase())
+      const columns = cells.map((cell) => cell.trim().toLowerCase())
+      if (columns.includes('select_type')) header = columns
       continue
     }
+    if (cells.length === header.length && header.every((column, i) => cells[i].trim().toLowerCase() === column)) continue
     rows.push(Object.fromEntries(header.map((h, i) => [h, cleanCell(cells[i] ?? '')])))
   }
   return rows

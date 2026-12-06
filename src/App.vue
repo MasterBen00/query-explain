@@ -12,7 +12,10 @@ import ThemeToggle from './components/ThemeToggle.vue'
         <span class="font-display truncate text-[1.35rem] font-bold tracking-tight">Explain</span>
         <span class="chip ml-1 hidden sm:inline-flex">MySQL · Elasticsearch</span>
       </RouterLink>
-      <ThemeToggle />
+      <div class="flex items-center gap-2">
+        <RouterLink to="/compare" class="btn btn-ghost btn-sm">Compare plans</RouterLink>
+        <ThemeToggle />
+      </div>
     </header>
 
     <main class="min-w-0 flex-1 pb-16">
