@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { reactive, shallowRef, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { analyze } from '../../shared/analyze'
 import { comparePlans } from '../../shared/compare'
 import { FORMAT_LABELS, type AnalyzeResult, type FormatChoice, type PlanNode } from '../../shared/types'
@@ -11,7 +12,7 @@ const inputs = reactive({
 const sides = ['before', 'after'] as const
 const comparison = shallowRef<(ReturnType<typeof comparePlans> & { labels: string[] }) | null>(null)
 const number = new Intl.NumberFormat(undefined, { maximumSignificantDigits: 5 })
-const operation = (node?: PlanNode) => node ? [node.op, node.table && !node.op.includes(node.table) ? node.table : '', node.index].filter(Boolean).join(' · ') : '—'
+const operation = (node?: PlanNode) => node ? [node.op, node.table && !node.op.includes(node.table) ? node.table : '', node.index && !node.op.includes(node.index) ? node.index : ''].filter(Boolean).join(' · ') : '—'
 const label = (side: (typeof sides)[number]) => side === 'before' ? 'Before' : 'After'
 
 watch(sides.map((side) => () => [inputs[side].plan, inputs[side].format]), () => {
@@ -39,6 +40,8 @@ function loadExample() {
   inputs.after.plan = '-> Index range scan on orders using idx_orders_date  (cost=4.2 rows=150) (actual time=0.03..0.31 rows=150 loops=1)'
   inputs.before.format = inputs.after.format = 'auto'
 }
+
+if (useRoute().query.example === 'orders') loadExample()
 
 function showDelta(value?: { before: number; after: number; delta: number }, unit = '') {
   if (!value) return '—'
@@ -81,6 +84,11 @@ function showDelta(value?: { before: number; after: number; delta: number }, uni
         {{ comparison.labels.join(' → ') }}.
         {{ comparison.comparable ? 'Measured time includes loops where reported.' : 'Cost and time deltas require the same input format on both sides.' }}
       </p>
+      <template v-for="row in comparison.operations" :key="row.before?.id ?? 'new-' + row.after?.id">
+        <p v-if="row.before?.table && row.after && row.before.kind !== row.after.kind" class="card p-4">
+          Access method changed on <strong>{{ row.before.table }}</strong> · {{ operation(row.before) }} → {{ operation(row.after) }}
+        </p>
+      </template>
       <dl class="grid gap-3 sm:grid-cols-2">
         <div class="card p-4"><dt class="text-sm text-muted">Root estimated cost</dt><dd class="mt-1 break-words font-mono">{{ showDelta(comparison.totals.cost) }}</dd></div>
         <div class="card p-4"><dt class="text-sm text-muted">Root measured time</dt><dd class="mt-1 break-words font-mono">{{ showDelta(comparison.totals.time, ' ms') }}</dd></div>

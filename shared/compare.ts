@@ -19,12 +19,26 @@ function flatten(root: PlanNode) {
   return entries
 }
 
+// A table can change access methods even when the two operations have different names.
+// Never infer a match between repeated references, such as the two sides of a self-join.
+function uniqueAccesses(entries: ReturnType<typeof flatten>) {
+  const byTable = new Map<string, PlanNode | null>()
+  for (const { node } of entries) {
+    if (!node.table || !['full-scan', 'index-scan', 'index-lookup'].includes(node.kind)) continue
+    byTable.set(node.table, byTable.has(node.table) ? null : node)
+  }
+  return byTable
+}
+
 export function comparePlans(before: AnalyzeResult, after: AnalyzeResult) {
   const sameEngine = engine(before) === engine(after)
   // Parser formats can have different cost conventions and timing scopes.
   const comparable = before.format === after.format
   const remaining = new Map<string, ReturnType<typeof flatten>>()
+  const previousNodes = flatten(before.root)
   const nextNodes = flatten(after.root)
+  const previousAccesses = uniqueAccesses(previousNodes)
+  const nextAccesses = uniqueAccesses(nextNodes)
   for (const entry of nextNodes) {
     const key = identity(entry.node)
     const entries = remaining.get(key) ?? []
@@ -34,13 +48,15 @@ export function comparePlans(before: AnalyzeResult, after: AnalyzeResult) {
   const matches = new Map<string, string>()
   const matchedAfter = new Set<string>()
   const operations: Operation[] = []
-  for (const { node, parent } of flatten(before.root)) {
+  for (const { node, parent } of previousNodes) {
     const choices = sameEngine ? remaining.get(identity(node)) : undefined
     const candidates = choices ?? []
     let index = candidates.findIndex((candidate) => candidate.parent === parent && candidate.node.index === node.index)
     if (index < 0) index = candidates.findIndex((candidate) => candidate.node.index === node.index)
     if (index < 0) index = candidates.findIndex((candidate) => candidate.parent === parent)
-    const match = candidates.splice(Math.max(0, index), 1)[0]?.node
+    const alternate = comparable && node.table && previousAccesses.get(node.table) === node
+      ? nextAccesses.get(node.table) : undefined
+    const match = candidates.splice(Math.max(0, index), 1)[0]?.node ?? alternate ?? undefined
     if (match) {
       matches.set(node.id, match.id)
       matchedAfter.add(match.id)
