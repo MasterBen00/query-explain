@@ -61,6 +61,35 @@ function showDelta(value?: { before: number; after: number; delta: number }, uni
   const change = value.delta > 0 ? '+' : ''
   return `${number.format(value.before)} → ${number.format(value.after)}${unit} (${change}${number.format(value.delta)}${unit})`
 }
+
+function downloadComparison() {
+  const result = comparison.value
+  if (!result) return
+  const { warnings, totals } = result
+  const lines = [
+    'Query plan comparison (before → after)',
+    result.labels.join(' → '),
+    result.comparable ? 'Measured time includes loops where reported.' : 'Cost and time deltas require the same input format on both sides.',
+    '',
+    `Root estimated cost: ${showDelta(totals.cost)}`,
+    `Root measured time: ${showDelta(totals.time, ' ms')}`,
+    '',
+    'Operations',
+    ...result.operations.map(row => `${operation(row.before)} → ${operation(row.after)} | Cost: ${showDelta(row.cost)} | Time: ${showDelta(row.time, ' ms')}`),
+    '',
+    'Warnings',
+    `${warnings.added.length} added · ${warnings.resolved.length} resolved · ${warnings.changed.length} changed · ${warnings.unchanged} unchanged`,
+    ...warnings.added.map(warning => `Added: ${warning.title}`),
+    ...warnings.resolved.map(warning => `Resolved: ${warning.title}`),
+    ...warnings.changed.map(({ before, after }) => `Changed: ${before.title} (${before.severity}) → ${after.title} (${after.severity})`),
+  ]
+  const url = URL.createObjectURL(new Blob([lines.join('\n') + '\n'], { type: 'text/plain;charset=utf-8' }))
+  const link = document.createElement('a')
+  link.href = url
+  link.download = 'query-plan-comparison.txt'
+  link.click()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
 </script>
 
 <template>
@@ -93,7 +122,10 @@ function showDelta(value?: { before: number; after: number; delta: number }, uni
     </form>
 
     <section v-if="comparison" class="space-y-4" aria-labelledby="comparison-title">
-      <h2 id="comparison-title" class="font-display text-2xl font-semibold">Comparison results</h2>
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <h2 id="comparison-title" class="font-display text-2xl font-semibold">Comparison results</h2>
+        <button type="button" class="btn btn-sm" @click="downloadComparison">Download comparison</button>
+      </div>
       <p class="text-sm text-muted">
         {{ comparison.labels.join(' → ') }}.
         {{ comparison.comparable ? 'Measured time includes loops where reported.' : 'Cost and time deltas require the same input format on both sides.' }}
