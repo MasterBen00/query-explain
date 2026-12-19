@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { reactive, shallowRef, watch } from 'vue'
+import { nextTick, reactive, shallowRef, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { analyze } from '../../shared/analyze'
 import { comparePlans } from '../../shared/compare'
@@ -41,6 +41,19 @@ function loadExample() {
   inputs.before.format = inputs.after.format = 'auto'
 }
 
+async function swapPlans() {
+  const compared = comparison.value !== null
+  const before = { ...inputs.before }
+  inputs.before.plan = inputs.after.plan
+  inputs.before.format = inputs.after.format
+  inputs.after.plan = before.plan
+  inputs.after.format = before.format
+  if (compared) {
+    await nextTick()
+    compare()
+  }
+}
+
 if (useRoute().query.example === 'orders') loadExample()
 
 function showDelta(value?: { before: number; after: number; delta: number }, unit = '') {
@@ -74,6 +87,7 @@ function showDelta(value?: { before: number; after: number; delta: number }, uni
       </div>
       <div class="flex flex-wrap gap-2">
         <button class="btn btn-primary" type="submit">Compare plans</button>
+        <button class="btn btn-ghost" type="button" :disabled="!inputs.before.plan && !inputs.after.plan" @click="swapPlans">Swap plans</button>
         <button class="btn btn-ghost" type="button" @click="loadExample">Load an example</button>
       </div>
     </form>
