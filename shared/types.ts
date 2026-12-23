@@ -1,11 +1,13 @@
 /** Every input format the visualizer understands. */
-export type PlanFormat = 'mysql-json' | 'mysql-tree' | 'mysql-table' | 'es-dsl' | 'es-profile'
+export type PlanFormat = 'mysql-json' | 'mysql-tree' | 'mysql-table' | 'pg-text' | 'pg-json' | 'es-dsl' | 'es-profile'
 export type FormatChoice = PlanFormat | 'auto'
 
 export const FORMAT_LABELS: Record<PlanFormat, string> = {
   'mysql-json': 'MySQL EXPLAIN FORMAT=JSON',
   'mysql-tree': 'MySQL EXPLAIN ANALYZE / FORMAT=TREE',
   'mysql-table': 'MySQL tabular EXPLAIN',
+  'pg-text': 'PostgreSQL EXPLAIN',
+  'pg-json': 'PostgreSQL EXPLAIN (FORMAT JSON)',
   'es-dsl': 'Elasticsearch query DSL',
   'es-profile': 'Elasticsearch profile response',
 }

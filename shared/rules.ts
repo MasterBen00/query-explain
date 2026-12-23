@@ -1,5 +1,6 @@
 import { walk } from './node'
 import { EXACT_QUERY_TYPES } from './parsers/es-dsl'
+import { postgresRules } from './rules-postgres'
 import type { PlanFormat, PlanNode, PlanWarning, Severity } from './types'
 
 /** Thresholds, exported so tests and docs can refer to them. */
@@ -341,6 +342,7 @@ export function runRules(format: PlanFormat, root: PlanNode): PlanWarning[] {
   const ctx: Ctx = { format, root, out: [] }
   if (format === 'es-dsl') esDslRules(ctx)
   else if (format === 'es-profile') esProfileRules(ctx)
+  else if (format === 'pg-text' || format === 'pg-json') postgresRules(root, (node, w) => add(ctx, node, w))
   else mysqlRules(ctx)
   const rank: Record<Severity, number> = { critical: 0, warn: 1, info: 2 }
   return ctx.out.sort((a, b) => rank[a.severity] - rank[b.severity])

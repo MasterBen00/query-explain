@@ -10,7 +10,7 @@ import ThemeToggle from './components/ThemeToggle.vue'
       <RouterLink to="/" class="group flex min-w-0 items-center gap-2.5" aria-label="Query Explain Visualizer home">
         <LogoMark class="size-9 shrink-0 transition-transform duration-300 group-hover:-rotate-6" />
         <span class="font-display truncate text-[1.35rem] font-bold tracking-tight">Explain</span>
-        <span class="chip ml-1 hidden sm:inline-flex">MySQL · Elasticsearch</span>
+        <span class="chip ml-1 hidden sm:inline-flex">MySQL · PostgreSQL · Elasticsearch</span>
       </RouterLink>
       <div class="flex items-center gap-2">
         <RouterLink to="/compare" class="btn btn-ghost btn-sm">Compare plans</RouterLink>

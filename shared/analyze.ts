@@ -4,6 +4,7 @@ import { looksLikeEsProfile, parseEsProfile } from './parsers/es-profile'
 import { parseMysqlJson } from './parsers/mysql-json'
 import { looksLikeExplainTable, parseMysqlTable } from './parsers/mysql-table'
 import { parseMysqlTree, stripCliBox } from './parsers/mysql-tree'
+import { looksLikePgJson, looksLikePgText, parsePgJson, parsePgText } from './parsers/postgres'
 import { runRules } from './rules'
 import { FORMAT_LABELS, ParseError, type AnalyzeResult, type FormatChoice, type PlanFormat, type PlanNode } from './types'
 
@@ -29,8 +30,19 @@ export function parseJsonLoose(input: string): unknown | undefined {
     try {
       return JSON.parse(t.slice(start, end + 1))
     } catch {
-      return undefined
+      return parsePsqlJson(t)
     }
+  }
+}
+
+/** psql ends every line of a multi-line cell with "+", and PostgreSQL wraps its plan in an array. */
+function parsePsqlJson(t: string): unknown | undefined {
+  const start = t.search(/[[{]/)
+  const end = Math.max(t.lastIndexOf(']'), t.lastIndexOf('}'))
+  try {
+    return JSON.parse(t.slice(start, end + 1).replace(/[ \t]*\+[ \t]*$/gm, ''))
+  } catch {
+    return undefined
   }
 }
 
@@ -44,11 +56,13 @@ export function detectFormat(input: string): PlanFormat | null {
       const o = (Array.isArray(doc) ? doc[0] : doc) as unknown
       if (isObj(o)) {
         if (isObj(o.query_block) || isObj(o.EXPLAIN) || typeof o.operation === 'string') return 'mysql-json'
+        if (looksLikePgJson(o)) return 'pg-json'
         if (looksLikeEsProfile(o)) return 'es-profile'
         if (looksLikeEsDsl(o)) return 'es-dsl'
       }
     }
   }
+  if (looksLikePgText(t)) return 'pg-text'
   if (/^\s*(\|\s*)?->\s/m.test(t) || /EXPLAIN:\s*->/.test(t)) return 'mysql-tree'
   if (looksLikeExplainTable(t)) return 'mysql-table'
   return null
@@ -57,9 +71,11 @@ export function detectFormat(input: string): PlanFormat | null {
 function parseAs(format: PlanFormat, input: string): { root: PlanNode; analyzed?: boolean } {
   if (format === 'mysql-tree') return parseMysqlTree(input)
   if (format === 'mysql-table') return parseMysqlTable(input)
+  if (format === 'pg-text') return parsePgText(input)
   const doc = parseJsonLoose(input)
   if (doc === undefined) throw new ParseError('This does not look like valid JSON.')
   if (format === 'mysql-json') return parseMysqlJson(doc)
+  if (format === 'pg-json') return parsePgJson(doc)
   if (format === 'es-profile') return parseEsProfile(doc)
   return parseEsDsl(doc)
 }
@@ -80,6 +96,8 @@ const METRIC: Record<PlanFormat, { label: string; unit: string }> = {
   'mysql-json': { label: 'cost', unit: '' },
   'mysql-tree': { label: 'cost', unit: '' },
   'mysql-table': { label: 'est. rows examined', unit: '' },
+  'pg-text': { label: 'cost', unit: '' },
+  'pg-json': { label: 'cost', unit: '' },
   'es-dsl': { label: 'heuristic weight', unit: '' },
   'es-profile': { label: 'time', unit: 'ms' },
 }
@@ -99,7 +117,7 @@ export function analyze(input: string, choice: FormatChoice = 'auto'): AnalyzeRe
       throw new ParseError('This looks like JSON but does not parse. Is the paste truncated or missing a closing bracket?')
     }
     throw new ParseError(
-      'Could not recognise this input. Supported: MySQL EXPLAIN (tabular, FORMAT=JSON, FORMAT=TREE / ANALYZE) and Elasticsearch query DSL or profile output.',
+      'Could not recognise this input. Supported: MySQL EXPLAIN (tabular, FORMAT=JSON, FORMAT=TREE / ANALYZE), PostgreSQL EXPLAIN (text or JSON) and Elasticsearch query DSL or profile output.',
     )
   }
   let parsed: { root: PlanNode; analyzed?: boolean }
@@ -124,7 +142,7 @@ export function analyze(input: string, choice: FormatChoice = 'auto'): AnalyzeRe
   const metric = analyzed ? { label: 'actual time', unit: 'ms' } : METRIC[format]
   return {
     format,
-    formatLabel: FORMAT_LABELS[format] + (analyzed && format === 'mysql-tree' ? ' (analyzed)' : ''),
+    formatLabel: FORMAT_LABELS[format] + (analyzed && (format === 'mysql-tree' || format.startsWith('pg-')) ? ' (analyzed)' : ''),
     metricLabel: metric.label,
     metricUnit: metric.unit,
     maxMetric: root.metric,

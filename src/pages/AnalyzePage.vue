@@ -215,7 +215,7 @@ const SEV_TEXT: Record<Severity, string> = { critical: 'Critical', warn: 'Warnin
         See why your query is <span class="text-gradient">slow.</span>
       </h1>
       <p class="mx-auto mt-4 max-w-xl text-[1.0625rem] leading-relaxed text-pretty text-muted">
-        Paste a MySQL <code class="font-mono text-[0.9em] text-fg">EXPLAIN</code> (tabular, JSON or ANALYZE) or an Elasticsearch query / profile. Get a readable tree, the hot path, and
+        Paste a MySQL <code class="font-mono text-[0.9em] text-fg">EXPLAIN</code> (tabular, JSON or ANALYZE), a PostgreSQL <code class="font-mono text-[0.9em] text-fg">EXPLAIN</code> (text or JSON) or an Elasticsearch query / profile. Get a readable tree, the hot path, and
         plain-English fixes.
       </p>
     </section>

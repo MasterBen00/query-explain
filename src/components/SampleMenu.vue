@@ -38,7 +38,7 @@ function pick(s: Sample) {
     <div
       v-if="open"
       role="menu"
-      class="card absolute left-0 z-30 mt-2 w-[min(23rem,calc(100vw-2rem))] !rounded-[20px] p-1.5"
+      class="card scroll-thin absolute left-0 z-30 mt-2 max-h-[70vh] overflow-y-auto w-[min(23rem,calc(100vw-2rem))] !rounded-[20px] p-1.5"
     >
       <button
         v-for="s in SAMPLES"

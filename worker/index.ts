@@ -5,7 +5,7 @@ import { ParseError, type FormatChoice } from '../shared/types'
 
 type AppEnv = { Bindings: Env }
 
-const FORMATS: FormatChoice[] = ['auto', 'mysql-json', 'mysql-tree', 'mysql-table', 'es-dsl', 'es-profile']
+const FORMATS: FormatChoice[] = ['auto', 'mysql-json', 'mysql-tree', 'mysql-table', 'pg-text', 'pg-json', 'es-dsl', 'es-profile']
 const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789'
 
 /** 10 random base62 chars (~59 bits). Rejection sampling keeps it unbiased. */

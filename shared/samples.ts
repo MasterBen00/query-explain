@@ -318,4 +318,94 @@ export const SAMPLES: Sample[] = [
       },
     }),
   },
+  {
+    id: 'pg-parallel-seq-scan',
+    title: 'PostgreSQL scan and disk sort',
+    blurb: 'EXPLAIN (ANALYZE) text · parallel scan drops most of 1.2M rows, then the join sorts on disk',
+    format: 'pg-text',
+    expect: ['pg-seq-scan', 'pg-sort-spill', 'pg-bad-estimate', 'pg-workers'],
+    input: `                                                                 QUERY PLAN
+---------------------------------------------------------------------------------------------------------------------------------------------
+ Sort  (cost=24910.11..24922.61 rows=5000 width=72) (actual time=612.804..641.377 rows=118204 loops=1)
+   Sort Key: o.created_at DESC
+   Sort Method: external merge  Disk: 9864kB
+   ->  Hash Join  (cost=1919.00..24602.92 rows=5000 width=72) (actual time=31.402..498.116 rows=118204 loops=1)
+         Hash Cond: (o.customer_id = c.id)
+         ->  Gather  (cost=1000.00..23670.80 rows=5000 width=48) (actual time=0.512..421.905 rows=118204 loops=1)
+               Workers Planned: 2
+               Workers Launched: 1
+               ->  Parallel Seq Scan on orders o  (cost=0.00..22170.80 rows=2083 width=48) (actual time=0.061..402.733 rows=59102 loops=2)
+                     Filter: ((status)::text = 'refunded'::text)
+                     Rows Removed by Filter: 540898
+         ->  Hash  (cost=669.00..669.00 rows=20000 width=32) (actual time=30.611..30.612 rows=20000 loops=1)
+               Buckets: 32768  Batches: 1  Memory Usage: 1506kB
+               ->  Seq Scan on customers c  (cost=0.00..669.00 rows=20000 width=32) (actual time=0.018..14.220 rows=20000 loops=1)
+ Planning Time: 0.418 ms
+ Execution Time: 652.190 ms
+(16 rows)`,
+  },
+  {
+    id: 'pg-correlated-subquery',
+    title: 'PostgreSQL correlated subquery',
+    blurb: 'EXPLAIN (ANALYZE, FORMAT JSON) · one ticket lookup per customer, each reading the whole table',
+    format: 'pg-json',
+    expect: ['pg-correlated-subplan', 'pg-seq-scan'],
+    input: json([
+      {
+        Plan: {
+          'Node Type': 'Seq Scan',
+          'Parallel Aware': false,
+          'Relation Name': 'customers',
+          Alias: 'c',
+          'Startup Cost': 0,
+          'Total Cost': 2510444,
+          'Plan Rows': 5000,
+          'Plan Width': 44,
+          'Actual Startup Time': 0.71,
+          'Actual Total Time': 3120.408,
+          'Actual Rows': 5000,
+          'Actual Loops': 1,
+          Plans: [
+            {
+              'Node Type': 'Aggregate',
+              Strategy: 'Plain',
+              'Partial Mode': 'Simple',
+              'Parent Relationship': 'SubPlan',
+              'Subplan Name': 'SubPlan 1',
+              'Parallel Aware': false,
+              'Startup Cost': 502.02,
+              'Total Cost': 502.03,
+              'Plan Rows': 1,
+              'Plan Width': 8,
+              'Actual Startup Time': 0.621,
+              'Actual Total Time': 0.622,
+              'Actual Rows': 1,
+              'Actual Loops': 5000,
+              Plans: [
+                {
+                  'Node Type': 'Seq Scan',
+                  'Parent Relationship': 'Outer',
+                  'Parallel Aware': false,
+                  'Relation Name': 'tickets',
+                  Alias: 't',
+                  'Startup Cost': 0,
+                  'Total Cost': 502,
+                  'Plan Rows': 4,
+                  'Plan Width': 0,
+                  'Actual Startup Time': 0.19,
+                  'Actual Total Time': 0.619,
+                  'Actual Rows': 4,
+                  'Actual Loops': 5000,
+                  Filter: '(customer_id = c.id)',
+                  'Rows Removed by Filter': 19996,
+                },
+              ],
+            },
+          ],
+        },
+        'Planning Time': 0.201,
+        'Execution Time': 3121.77,
+      },
+    ]),
+  },
 ]
