@@ -100,3 +100,7 @@ npm run build      # vue-tsc -b && vite build
 ## Privacy
 
 Plans are parsed in the browser as you type. Nothing is sent to the server until you click **Share link**. Then only the pasted text is stored, for 30 days, under a random 10-character id.
+
+## Licence
+
+The code is open source under the [MIT licence](LICENSE).
